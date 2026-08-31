@@ -13709,36 +13709,6 @@ void US_Edit::write_mwl()
    meniscus  = le_meniscus->text().toDouble();
    baseline  = data.xvalues[ data.xindex( range_left ) + 5 ];
 
-   if ( expIsEquil )
-   {  // Equilibrium: validate all speeds and set baseline/plateau flags
-      int jsd     = sd_offs[ triple_index ];
-      int ksd     = jsd + sd_knts[ triple_index ];
-
-      for ( int ii = jsd; ii < ksd; ii++ )
-      {
-         if ( sData[ ii ].meniscus == 0.0 )
-         {
-            ss = tr( "meniscus" );
-            break;
-         }
-         else if ( sData[ ii ].dataLeft == 0.0  ||
-                   sData[ ii ].dataRight == 9.0 )
-         {
-            ss = tr( "data range" );
-            break;
-         }
-      }
-
-      if ( ss.isEmpty() )
-      {
-         meniscus    = sData[ jsd ].meniscus;
-         range_left  = sData[ jsd ].dataLeft;
-         range_right = sData[ jsd ].dataRight;
-         baseline    = range_left;
-         plateau     = range_right;
-      }
-   }
-
    // Check if complete
    if ( meniscus == 0.0 )
       str = tr( "meniscus" );
