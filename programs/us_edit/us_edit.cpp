@@ -6559,8 +6559,30 @@ void US_Edit::mouse( const QPointF& p )
    switch ( step )
    {
       case MENISCUS:
-         if ( dataType == "IP" )
-         {
+         if ( expIsEquil )
+         {  // Equilibrium path (absorb AND IP)
+
+	   qDebug() << "Meniscus, expEquil OR men_1click ";
+            meniscus_left = p.x();
+            int ii        = data.xindex( meniscus_left );
+            draw_vline( meniscus_left );
+            meniscus      = data.radius( ii );
+            range_left    = meniscus + _RNGLEFT_OFFSET_;
+            le_meniscus ->setText( QString::number( meniscus,   'f', 8 ) );
+            le_dataStart->setText( QString::number( range_left, 'f', 8 ) );
+
+            data_plot->replot();
+
+            pb_meniscus->setIcon( check );
+
+//            pb_dataRange->setEnabled( true );
+
+            next_step();
+            break;
+         }
+
+         else if ( dataType == "IP" )
+         {  // Velocity IP only
             meniscus = p.x();
             // Un-zoom
             if ( plot->btnZoom->isChecked() )
@@ -6569,8 +6591,8 @@ void US_Edit::mouse( const QPointF& p )
             draw_vline( meniscus );
          }
 
-         else if ( expIsEquil || men_1click )
-         {  // Equilibrium
+         else if ( men_1click )
+         {  // Velocity 1-click
 
 	   qDebug() << "Meniscus, expEquil OR men_1click ";
             meniscus_left = p.x();
@@ -7554,6 +7576,17 @@ DbgLv(2) << " PlAll:      i" << i << "pen_plot" << pen_plot;
 
    // Reset colors
    focus( (int)ct_from->value(), (int)ct_to->value() );
+
+   if ( v_line != nullptr )
+   {
+      v_line->detach();
+      delete v_line;
+      v_line = nullptr;
+   }
+
+   if ( meniscus > 0.0 && ( step == MENISCUS || step == RANGE ) )
+      draw_vline( meniscus );
+
    data_plot->replot();
    if ( auto* z = plot->getZoomer() ) {
       z->setZoomBase();
