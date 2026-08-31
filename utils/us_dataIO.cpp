@@ -1139,6 +1139,23 @@ int US_DataIO::loadData( const QString&         directory,
    if ( ed.expType == "Equilibrium" )
       ed.speedData << ev.speedData;
 
+   // For equilibrium, derive global range and meniscus from per-speed data
+   double rangeLeft  = ev.rangeLeft;
+   double rangeRight = ev.rangeRight;
+
+   if ( ed.expType == "Equilibrium"  &&  ev.speedData.size() > 0 )
+   {
+      ed.meniscus = ev.speedData[ 0 ].meniscus;
+      rangeLeft   = ev.speedData[ 0 ].dataLeft;
+      rangeRight  = ev.speedData[ 0 ].dataRight;
+
+      for ( int js = 0; js < ev.speedData.size(); js++ )
+      {
+         rangeLeft  = qMin( rangeLeft,  ev.speedData[ js ].dataLeft  );
+         rangeRight = qMax( rangeRight, ev.speedData[ js ].dataRight );
+      }
+   }
+
    // Invert values before updating edited points
    if ( ev.invert < 0 )
    {
@@ -1173,15 +1190,36 @@ int US_DataIO::loadData( const QString&         directory,
    {
       if ( ev.excludes.contains( ii ) ) continue;
 
+      double scanLeft  = rangeLeft;
+      double scanRight = rangeRight;
+
+      if ( ed.expType == "Equilibrium" )
+      {
+         int scanN = ii + 1;
+
+         for ( int js = 0; js < ev.speedData.size(); js++ )
+         {
+            int sStart = ev.speedData[ js ].first_scan;
+            int sEnd   = sStart + ev.speedData[ js ].scan_count - 1;
+
+            if ( scanN >= sStart  &&  scanN <= sEnd )
+            {
+               scanLeft  = ev.speedData[ js ].dataLeft;
+               scanRight = ev.speedData[ js ].dataRight;
+               break;
+            }
+         }
+      }
+
       Scan sc;
-      copyRange( ev.rangeLeft, ev.rangeRight, dd.scanData[ ii ],
+      copyRange( scanLeft, scanRight, dd.scanData[ ii ],
                  sc, dd.xvalues );
      
       ed.scanData << sc;
    }
 
    // Only need to copy radius vector for given range once
-   copyxRange( ev.rangeLeft, ev.rangeRight, dd.xvalues, ed.xvalues );
+   copyxRange( rangeLeft, rangeRight, dd.xvalues, ed.xvalues );
 
    // Determine plateau values for each scan
    for ( int ii = 0; ii < ed.scanData.size(); ii++ )

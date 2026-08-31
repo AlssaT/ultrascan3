@@ -1269,7 +1269,10 @@ void US_GlobalEquil::assign_scanfit()
       scanfit.viscosity  = ds_viscos [ jdx ];
       scanfit.tempera    = dscan->temperature;
       scanfit.pathlen    = 1.2;
-      scanfit.meniscus   = edata->meniscus;
+      scanfit.meniscus   = edata->speedData[ jrx ].meniscus;
+
+      if ( scanfit.meniscus == 0.0 )
+         scanfit.meniscus = edata->meniscus;
       scanfit.baseline   = radlo;
       scanfit.baseln_ndx = scanfit.start_ndx;
       scanfit.baseln_rng = radlo * 0.2;

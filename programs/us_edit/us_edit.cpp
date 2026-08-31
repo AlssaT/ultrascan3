@@ -3386,7 +3386,7 @@ DbgLv(1) << " celchns    size" << celchns.size() << ncelchn;
 
       pb_priorEdits->disconnect();
       connect( pb_priorEdits, &QAbstractButton::clicked, this, &US_Edit::prior_equil );
-      plot_scan();
+      plot_current( 0 );
 
       connect( cb_rpms,   qOverload< int >( &QComboBox::currentIndexChanged ),
                           this, &US_Edit::new_rpmval );
@@ -5391,7 +5391,7 @@ DbgLv(1) << " celchns    size" << celchns.size() << ncelchn;
 
       pb_priorEdits->disconnect();
       connect( pb_priorEdits, &QAbstractButton::clicked, this, &US_Edit::prior_equil );
-      plot_scan();
+      plot_current( 0 );
 
       connect( cb_rpms,   qOverload< int >( &QComboBox::currentIndexChanged ),
                           this, &US_Edit::new_rpmval );
@@ -6023,7 +6023,7 @@ DbgLv(1) << " celchns    size" << celchns.size() << ncelchn;
 
       pb_priorEdits->disconnect();
       connect( pb_priorEdits, &QAbstractButton::clicked, this, &US_Edit::prior_equil );
-      plot_scan();
+      plot_current( 0 );
 
       connect( cb_rpms,   qOverload< int >( &QComboBox::currentIndexChanged ),
                           this, &US_Edit::new_rpmval );
@@ -6869,13 +6869,15 @@ DbgLv(1) << "AGap:  plot_range()";
                {
                   if ( ++index < cb_triple->count() )
                   {
+                     triple_index = index;
+                     cb_triple->blockSignals( true );
                      cb_triple->setCurrentIndex( index );
+                     cb_triple->blockSignals( false );
                      step         = MENISCUS;
-                     QString trsp =
-                        cb_triple->currentText() + " : " + trip_rpms[ 0 ];
-                     le_edtrsp->setText( trsp );
 
                      data = *outData[ index ];
+                     trip_rpms.clear();
+                     cb_rpms->blockSignals( true );
                      cb_rpms->clear();
 
                      for ( int ii = 0; ii < data.scanData.size(); ii++ )
@@ -6888,7 +6890,26 @@ DbgLv(1) << "AGap:  plot_range()";
                      }
 
                      cb_rpms->addItems( trip_rpms );
+                     cb_rpms->disconnect();
+                     connect( cb_rpms, qOverload< int >( &QComboBox::currentIndexChanged ),
+                              this, &US_Edit::new_rpmval );
                      cb_rpms->setCurrentIndex( 0 );
+                     cb_rpms->blockSignals( false );
+
+                     QString trsp =
+                        cb_triple->currentText() + " : " + trip_rpms[ 0 ];
+                     le_edtrsp->setText( trsp );
+
+                     ct_from->disconnect();
+                     ct_from->setMinimum( 0.0 );
+                     ct_from->setMaximum( data.scanData.size() );
+                     ct_to->disconnect();
+                     ct_to->setMinimum( 0.0 );
+                     ct_to->setMaximum( data.scanData.size() );
+                     connect( ct_from, &QwtCounter::valueChanged,
+                              this, &US_Edit::focus_from );
+                     connect( ct_to,   &QwtCounter::valueChanged,
+                              this, &US_Edit::focus_to );
 
                      set_meniscus();
                   }
@@ -6914,7 +6935,9 @@ DbgLv(1) << "AGap:  plot_range()";
 
                else
                {
+                  cb_rpms->blockSignals( true );
                   cb_rpms->setCurrentIndex( row );
+                  cb_rpms->blockSignals( false );
                   step         = MENISCUS;
                   QString trsp =
                      cb_triple->currentText() + " : " + trip_rpms[ row ];
@@ -7119,6 +7142,13 @@ void US_Edit::draw_vline( double radius )
    double v[ 2 ];
    v [ 0 ] = y_axis->upperBound() - padding;
    v [ 1 ] = y_axis->lowerBound() + padding;
+
+   if ( v_line != NULL )
+   {
+      v_line->detach();
+      delete v_line;
+      v_line = NULL;
+   }
 
    v_line = us_curve( data_plot, "V-Line" );
    v_line->setSamples( r, v, 2 );
@@ -7469,10 +7499,22 @@ DbgLv(1) << " PlAll:  nmcols" << nmcols;
    double minR =  1.0e99;
    double maxV = -1.0e99;
    double minV =  1.0e99;
+   QString srpm;
+
+   if ( expIsEquil )
+      srpm = cb_rpms->currentText();
 
    for ( int i = 0; i < data.scanData.size(); i++ )
    {
       if ( ! includes.contains( i ) ) continue;
+
+      if ( expIsEquil )
+      {
+         QString arpm = QString::number( data.scanData[ i ].rpm );
+
+         if ( arpm != srpm )
+            continue;
+      }
 
       US_DataIO::Scan*  s = &data.scanData[ i ];
 
@@ -7590,29 +7632,32 @@ DbgLv(1) << "plot_range(): ccx wvx indext" << ccx << wvx << indext;
          indexLeft  = data.xindex( rngl );
          indexRight = data.xindex( rngr );
 
-         int inxm   = data.xindex( menp );
+         if ( menp > 0.0 )
+         {
+            int inxm   = data.xindex( menp );
 
-         if ( inxm < 1 )
-            return;
+            if ( inxm >= 1 )
+            {
+               r[ 0 ]     = data.xvalues[ inxm          ];
+               v[ 0 ]     = s  ->rvalues[ indexLeft     ];
+               r[ 2 ]     = data.xvalues[ inxm + 2      ];
+               v[ 2 ]     = s  ->rvalues[ indexLeft + 4 ];
+               r[ 1 ]     = r[ 0 ];
+               v[ 1 ]     = v[ 2 ];
+               r[ 3 ]     = r[ 2 ];
+               v[ 3 ]     = v[ 0 ];
+               r[ 4 ]     = r[ 0 ];
+               v[ 4 ]     = v[ 0 ];
 
-         r[ 0 ]     = data.xvalues[ inxm          ];
-         v[ 0 ]     = s  ->rvalues[ indexLeft     ];
-         r[ 2 ]     = data.xvalues[ inxm + 2      ];
-         v[ 2 ]     = s  ->rvalues[ indexLeft + 4 ];
-         r[ 1 ]     = r[ 0 ];
-         v[ 1 ]     = v[ 2 ];
-         r[ 3 ]     = r[ 2 ];
-         v[ 3 ]     = v[ 0 ];
-         r[ 4 ]     = r[ 0 ];
-         v[ 4 ]     = v[ 0 ];
-
-         QwtPlotCurve* c = us_curve( data_plot, tr( "Meniscus at" ) +
-                  QString::number( tScan ) );
-         c->setBrush( QBrush( Qt::cyan ) );
-         c->setPen(   QPen(   Qt::cyan ) );
-         c->setSamples( r, v, 5 );
-         minR       = qMin( minR, r[ 0 ] );
-         minV       = qMin( minV, v[ 0 ] );
+               QwtPlotCurve* c = us_curve( data_plot, tr( "Meniscus at" ) +
+                        QString::number( tScan ) );
+               c->setBrush( QBrush( Qt::cyan ) );
+               c->setPen(   QPen(   Qt::cyan ) );
+               c->setSamples( r, v, 5 );
+               minR       = qMin( minR, r[ 0 ] );
+               minV       = qMin( minV, v[ 0 ] );
+            }
+         }
       }
 
       int     count  = 0;
@@ -7734,29 +7779,32 @@ DbgLv(1) << "plot_range(): ccx wvx indext" << ccx << wvx << indext;
          indexLeft  = data.xindex( rngl );
          indexRight = data.xindex( rngr );
 
-         int inxm   = data.xindex( menp );
+         if ( menp > 0.0 )
+         {
+            int inxm   = data.xindex( menp );
 
-         if ( inxm < 1 )
-            return;
+            if ( inxm >= 1 )
+            {
+               r[ 0 ]     = data.xvalues[ inxm          ];
+               v[ 0 ]     = s  ->rvalues[ indexLeft     ];
+               r[ 2 ]     = data.xvalues[ inxm + 2      ];
+               v[ 2 ]     = s  ->rvalues[ indexLeft + 4 ];
+               r[ 1 ]     = r[ 0 ];
+               v[ 1 ]     = v[ 2 ];
+               r[ 3 ]     = r[ 2 ];
+               v[ 3 ]     = v[ 0 ];
+               r[ 4 ]     = r[ 0 ];
+               v[ 4 ]     = v[ 0 ];
 
-         r[ 0 ]     = data.xvalues[ inxm          ];
-         v[ 0 ]     = s  ->rvalues[ indexLeft     ];
-         r[ 2 ]     = data.xvalues[ inxm + 2      ];
-         v[ 2 ]     = s  ->rvalues[ indexLeft + 4 ];
-         r[ 1 ]     = r[ 0 ];
-         v[ 1 ]     = v[ 2 ];
-         r[ 3 ]     = r[ 2 ];
-         v[ 3 ]     = v[ 0 ];
-         r[ 4 ]     = r[ 0 ];
-         v[ 4 ]     = v[ 0 ];
-
-         QwtPlotCurve* c = us_curve( data_plot, tr( "Meniscus at" ) +
-                  QString::number( tScan ) );
-         c->setBrush( QBrush( Qt::cyan ) );
-         c->setPen(   QPen(   Qt::cyan ) );
-         c->setSamples( r, v, 5 );
-         minR       = qMin( minR, r[ 0 ] );
-         minV       = qMin( minV, v[ 0 ] );
+               QwtPlotCurve* c = us_curve( data_plot, tr( "Meniscus at" ) +
+                        QString::number( tScan ) );
+               c->setBrush( QBrush( Qt::cyan ) );
+               c->setPen(   QPen(   Qt::cyan ) );
+               c->setSamples( r, v, 5 );
+               minR       = qMin( minR, r[ 0 ] );
+               minV       = qMin( minV, v[ 0 ] );
+            }
+         }
       }
 
       int     count  = 0;
@@ -7866,71 +7914,10 @@ void US_Edit::plot_last( void )
    }
 }
 
-// Plot a single scan curve
+// Plot a single scan curve (equilibrium wrapper around plot_all)
 void US_Edit::plot_scan( void )
 {
-   int    rsize = data.pointCount();
-   int    ssize = data.scanCount();
-   int    count = 0;
-   QVector< double > rvec( rsize );
-   QVector< double > vvec( rsize );
-   double* r    = rvec.data();
-   double* v    = vvec.data();
-
-   data_plot->detachItems( QwtPlotItem::Rtti_PlotCurve );
-   v_line = NULL;
-
-   double maxR  = -1.0e99;
-   double minR  =  1.0e99;
-   double maxV  = -1.0e99;
-   double minV  =  1.0e99;
-   QString srpm = cb_rpms->currentText();
-
-   // Plot only the currently selected scan(s)
-   //
-   for ( int ii = 0; ii < ssize; ii++ )
-   {
-      US_DataIO::Scan*  s = &data.scanData[ ii ];
-
-      QString arpm        = QString::number( s->rpm );
-
-      if ( arpm != srpm )
-         continue;
-
-      count = 0;
-
-      for ( int jj = 0; jj < rsize; jj++ )
-      {
-         r[ count ] = data.xvalues[ jj ];
-         v[ count ] = s  ->rvalues[ jj ] * invert;
-
-         maxR       = qMax( maxR, r[ count ] );
-         minR       = qMin( minR, r[ count ] );
-         maxV       = qMax( maxV, v[ count ] );
-         minV       = qMin( minV, v[ count ] );
-
-         count++;
-      }
-
-      QString title = tr( "Raw Data at " )
-         + QString::number( s->seconds ) + tr( " seconds" )
-         + " #" + QString::number( ii );
-
-      QwtPlotCurve* c = us_curve( data_plot, title );
-      c->setSamples( r, v, count );
-
-      // Reset the scan curves within the new limits
-      double padR = ( maxR - minR ) / 30.0;
-      double padV = ( maxV - minV ) / 30.0;
-
-      data_plot->setAxisScale( QwtPlot::yLeft  , minV - padV, maxV + padV );
-      data_plot->setAxisScale( QwtPlot::xBottom, minR - padR, maxR + padR );
-   }
-
-   data_plot->replot();
-   if ( auto* z = plot->getZoomer() ) {
-      z->setZoomBase();
-   }
+   plot_all();
 }
 
 // Plot MWL curves
@@ -9354,6 +9341,19 @@ DbgLv(1) << "EDT:NewTr:   sw tri dx" << swavl << triple << idax << "dataType" <<
       cb_rpms->addItems( trip_rpms );
 
       le_edtrsp->setText( cb_triple->currentText() + " : " + trip_rpms[ 0 ] );
+
+      ct_from->disconnect();
+      ct_from->setMinimum( 0.0 );
+      ct_from->setMaximum( data.scanData.size() );
+      ct_to->disconnect();
+      ct_to->setMinimum( 0.0 );
+      ct_to->setMaximum( data.scanData.size() );
+
+      cb_rpms->disconnect();
+      connect( cb_rpms,   qOverload< int >( &QComboBox::currentIndexChanged ),
+                          this, &US_Edit::new_rpmval );
+
+      plot_scan();
    }
 
    else
@@ -9658,7 +9658,7 @@ void US_Edit::new_triple( int index )
    double gap_val  = ct_gaps->value();
 DbgLv(1) << "EDT:NewTr: tripindex" << triple_index << "chgs" << changes_made << "gap_val" << gap_val;
 
-   if ( changes_made )
+   if ( changes_made  &&  ! expIsEquil )
    {
       QMessageBox mb;
       mb.setIcon( QMessageBox::Question );
@@ -9802,6 +9802,19 @@ DbgLv(1) << "EDT:NewTr:   sw tri dx" << swavl << triple << idax << "dataType" <<
       cb_rpms->addItems( trip_rpms );
 
       le_edtrsp->setText( cb_triple->currentText() + " : " + trip_rpms[ 0 ] );
+
+      ct_from->disconnect();
+      ct_from->setMinimum( 0.0 );
+      ct_from->setMaximum( data.scanData.size() );
+      ct_to->disconnect();
+      ct_to->setMinimum( 0.0 );
+      ct_to->setMaximum( data.scanData.size() );
+
+      cb_rpms->disconnect();
+      connect( cb_rpms,   qOverload< int >( &QComboBox::currentIndexChanged ),
+                          this, &US_Edit::new_rpmval );
+
+      plot_scan();
    }
 
    else
@@ -9932,11 +9945,57 @@ void US_Edit::new_rpmval( int index )
 {
    QString srpm = cb_rpms->itemText( index );
 
-   set_meniscus();
-
    le_edtrsp->setText( cb_triple->currentText() + " : " + srpm );
 
-   plot_scan();
+   if ( ! expIsEquil )
+      return;
+
+   int tindex = cb_triple->currentIndex();
+   int jsd    = sd_offs[ tindex ] + index;
+
+   data_plot->detachItems( QwtPlotItem::Rtti_PlotMarker );
+   v_line = NULL;
+
+   if ( sData[ jsd ].meniscus > 0.0 )
+   {
+      meniscus    = sData[ jsd ].meniscus;
+      range_left  = sData[ jsd ].dataLeft;
+      range_right = sData[ jsd ].dataRight;
+      plateau     = range_right - _PLATEAU_OFFSET_;
+      baseline    = range_left;
+
+      le_meniscus ->setText( QString::number( meniscus,   'f', 8 ) );
+      le_dataStart->setText( QString::number( range_left, 'f', 8 ) );
+      le_dataEnd  ->setText( QString::number( range_right,'f', 8 ) );
+      pb_meniscus ->setIcon( check );
+      pb_dataEnd  ->setIcon( check );
+
+      step = FINISHED;
+      set_pbColors( NULL );
+      plot_scan();
+   }
+
+   else
+   {
+      meniscus      = 0.0;
+      meniscus_left = 0.0;
+      range_left    = 0.0;
+      range_right   = 9.0;
+      plateau       = 0.0;
+      baseline      = 0.0;
+
+      le_meniscus ->setText( "" );
+      le_dataStart->setText( "" );
+      le_dataEnd  ->setText( "" );
+      le_plateau  ->setText( "" );
+      le_baseline ->setText( "" );
+      pb_meniscus ->setIcon( QIcon() );
+      pb_dataEnd  ->setIcon( QIcon() );
+
+      step = MENISCUS;
+      set_pbColors( pb_meniscus );
+      plot_scan();
+   }
 }
 
 // Mark data as floating
@@ -11622,30 +11681,50 @@ void US_Edit::write_triple_auto( int trx )
    }
 
 
-   // Do we need this ??
-   /*
    if ( expIsEquil )
-   {  // Equilibrium:  set baseline,plateau as flag that those are "done"
+   {  // Equilibrium: validate all speeds and set baseline/plateau flags
       int jsd     = sd_offs[ triple_index ];
-      meniscus    = sData[ jsd ].meniscus;
-      range_left  = sData[ jsd ].dataLeft;
-      range_right = sData[ jsd ].dataRight;
-      baseline    = range_left;
-      plateau     = range_right;
+      int ksd     = jsd + sd_knts[ triple_index ];
+
+      for ( int ii = jsd; ii < ksd; ii++ )
+      {
+         if ( sData[ ii ].meniscus == 0.0 )
+         {
+            ss = tr( "meniscus" );
+            break;
+         }
+         else if ( sData[ ii ].dataLeft == 0.0  ||
+                   sData[ ii ].dataRight == 9.0 )
+         {
+            ss = tr( "data range" );
+            break;
+         }
+      }
+
+      if ( ss.isEmpty() )
+      {
+         meniscus    = sData[ jsd ].meniscus;
+         range_left  = sData[ jsd ].dataLeft;
+         range_right = sData[ jsd ].dataRight;
+         baseline    = range_left;
+         plateau     = range_right;
+      }
    }
-   */
 
    // Check if complete
-   if ( meniscus == 0.0 )
-      ss = tr( "meniscus" );
-   else if ( dataType == "IP" && ( airGap_left == 0.0 || airGap_right == 9.0 ) )
-      ss = tr( "air gap" );
-   else if ( range_left == 0.0 || range_right == 9.0 )
-      ss = tr( "data range" );
-   else if ( plateau == 0.0 )
-      ss = tr( "plateau" );
-   else if ( baseline == 0.0 )
-      ss = tr( "baseline" );
+   if ( ! expIsEquil )
+   {
+      if ( meniscus == 0.0 )
+         ss = tr( "meniscus" );
+      else if ( dataType == "IP" && ( airGap_left == 0.0 || airGap_right == 9.0 ) )
+         ss = tr( "air gap" );
+      else if ( range_left == 0.0 || range_right == 9.0 )
+         ss = tr( "data range" );
+      else if ( plateau == 0.0 )
+         ss = tr( "plateau" );
+      else if ( baseline == 0.0 )
+         ss = tr( "baseline" );
+   }
 
    if ( ! ss.isEmpty() )
    {
@@ -11771,26 +11850,49 @@ DbgLv(1) << "BL: CC : baseline bl" << baseline << bl;
    }
 
    if ( expIsEquil )
-   {  // Equilibrium:  set baseline,plateau as flag that those are "done"
+   {  // Equilibrium: validate all speeds and set baseline/plateau flags
       int jsd     = sd_offs[ triple_index ];
-      meniscus    = sData[ jsd ].meniscus;
-      range_left  = sData[ jsd ].dataLeft;
-      range_right = sData[ jsd ].dataRight;
-      baseline    = range_left;
-      plateau     = range_right;
+      int ksd     = jsd + sd_knts[ triple_index ];
+
+      for ( int ii = jsd; ii < ksd; ii++ )
+      {
+         if ( sData[ ii ].meniscus == 0.0 )
+         {
+            ss = tr( "meniscus" );
+            break;
+         }
+         else if ( sData[ ii ].dataLeft == 0.0  ||
+                   sData[ ii ].dataRight == 9.0 )
+         {
+            ss = tr( "data range" );
+            break;
+         }
+      }
+
+      if ( ss.isEmpty() )
+      {
+         meniscus    = sData[ jsd ].meniscus;
+         range_left  = sData[ jsd ].dataLeft;
+         range_right = sData[ jsd ].dataRight;
+         baseline    = range_left;
+         plateau     = range_right;
+      }
    }
 
    // Check if complete
-   if ( meniscus == 0.0 )
-      ss = tr( "meniscus" );
-   else if ( dataType == "IP" && ( airGap_left == 0.0 || airGap_right == 9.0 ) )
-      ss = tr( "air gap" );
-   else if ( range_left == 0.0 || range_right == 9.0 )
-      ss = tr( "data range" );
-   else if ( plateau == 0.0 )
-      ss = tr( "plateau" );
-   else if ( baseline == 0.0 )
-      ss = tr( "baseline" );
+   if ( ! expIsEquil )
+   {
+      if ( meniscus == 0.0 )
+         ss = tr( "meniscus" );
+      else if ( dataType == "IP" && ( airGap_left == 0.0 || airGap_right == 9.0 ) )
+         ss = tr( "air gap" );
+      else if ( range_left == 0.0 || range_right == 9.0 )
+         ss = tr( "data range" );
+      else if ( plateau == 0.0 )
+         ss = tr( "plateau" );
+      else if ( baseline == 0.0 )
+         ss = tr( "baseline" );
+   }
 
    if ( ! ss.isEmpty() )
    {
@@ -12469,8 +12571,12 @@ void US_Edit::prior_equil( void )
 
    cndxt       = ( cndxt < 0 ) ? 0 : cndxt;
    cndxs       = ( cndxs < 0 ) ? 0 : cndxs;
+   cb_triple->blockSignals( true );
    cb_triple->setCurrentIndex( cndxt );
+   cb_triple->blockSignals( false );
+   cb_rpms  ->blockSignals( true );
    cb_rpms  ->setCurrentIndex( cndxs );
+   cb_rpms  ->blockSignals( false );
 
    //changes_made= false;
    //plot_range();
@@ -12547,7 +12653,9 @@ void US_Edit::next_triple_auto( void )
 	 {
 	   QString trsp = cb_triple->currentText() + " : " + trip_rpms[ 0 ];
 	   le_edtrsp->setText( trsp );
+	   cb_rpms  ->blockSignals( true );
 	   cb_rpms  ->setCurrentIndex( 0 );
+	   cb_rpms  ->blockSignals( false );
 	 }
 
        int dax = index_data();
@@ -12639,7 +12747,9 @@ void US_Edit::next_triple( void )
    {
       QString trsp = cb_triple->currentText() + " : " + trip_rpms[ 0 ];
       le_edtrsp->setText( trsp );
+      cb_rpms  ->blockSignals( true );
       cb_rpms  ->setCurrentIndex( 0 );
+      cb_rpms  ->blockSignals( false );
    }
 
    int dax = index_data();
@@ -13343,13 +13453,33 @@ void US_Edit::write_mwl_auto( int trx )
    //Is this needed ?
    /*
    if ( expIsEquil )
-   {  // Equilibrium:  set baseline,plateau as flag that those are "done"
+   {  // Equilibrium: validate all speeds and set baseline/plateau flags
       int jsd     = sd_offs[ triple_index ];
-      meniscus    = sData[ jsd ].meniscus;
-      range_left  = sData[ jsd ].dataLeft;
-      range_right = sData[ jsd ].dataRight;
-      baseline    = range_left;
-      plateau     = range_right;
+      int ksd     = jsd + sd_knts[ triple_index ];
+
+      for ( int ii = jsd; ii < ksd; ii++ )
+      {
+         if ( sData[ ii ].meniscus == 0.0 )
+         {
+            ss = tr( "meniscus" );
+            break;
+         }
+         else if ( sData[ ii ].dataLeft == 0.0  ||
+                   sData[ ii ].dataRight == 9.0 )
+         {
+            ss = tr( "data range" );
+            break;
+         }
+      }
+
+      if ( ss.isEmpty() )
+      {
+         meniscus    = sData[ jsd ].meniscus;
+         range_left  = sData[ jsd ].dataLeft;
+         range_right = sData[ jsd ].dataRight;
+         baseline    = range_left;
+         plateau     = range_right;
+      }
    }
    */
 
@@ -13580,13 +13710,33 @@ void US_Edit::write_mwl()
    baseline  = data.xvalues[ data.xindex( range_left ) + 5 ];
 
    if ( expIsEquil )
-   {  // Equilibrium:  set baseline,plateau as flag that those are "done"
+   {  // Equilibrium: validate all speeds and set baseline/plateau flags
       int jsd     = sd_offs[ triple_index ];
-      meniscus    = sData[ jsd ].meniscus;
-      range_left  = sData[ jsd ].dataLeft;
-      range_right = sData[ jsd ].dataRight;
-      baseline    = range_left;
-      plateau     = range_right;
+      int ksd     = jsd + sd_knts[ triple_index ];
+
+      for ( int ii = jsd; ii < ksd; ii++ )
+      {
+         if ( sData[ ii ].meniscus == 0.0 )
+         {
+            ss = tr( "meniscus" );
+            break;
+         }
+         else if ( sData[ ii ].dataLeft == 0.0  ||
+                   sData[ ii ].dataRight == 9.0 )
+         {
+            ss = tr( "data range" );
+            break;
+         }
+      }
+
+      if ( ss.isEmpty() )
+      {
+         meniscus    = sData[ jsd ].meniscus;
+         range_left  = sData[ jsd ].dataLeft;
+         range_right = sData[ jsd ].dataRight;
+         baseline    = range_left;
+         plateau     = range_right;
+      }
    }
 
    // Check if complete
