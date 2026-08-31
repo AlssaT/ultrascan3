@@ -6771,7 +6771,7 @@ DbgLv(1) << "AGap:  plot_range()";
 
          // Ignore duplicate ctrl-click at meniscus before range_right is picked
          if ( expIsEquil && range_right_unset &&
-              qAbs( p.x() - meniscus ) < 0.4 )
+              qAbs( p.x() - meniscus ) < 0.05 )
          {
             qDebug() << "RANGE guard: ignoring pick at meniscus, range_right unset";
             break;
@@ -6843,7 +6843,7 @@ DbgLv(1) << "AGap:  plot_range()";
             if ( qAbs( p.x() - range_left ) < 0.020 ) return;
 
             // range_right still at sentinel: require pick beyond meniscus
-            if ( range_right_unset && qAbs( p.x() - meniscus ) < 0.4 )
+            if ( range_right_unset && qAbs( p.x() - meniscus ) < 0.05 )
             {
                qDebug() << "RANGE else guard: ignoring pick at meniscus,"
                         << "range_right unset";
