@@ -3301,6 +3301,8 @@ DbgLv(1) << " celchns    size" << celchns.size() << ncelchn;
       //pb_write   ->setText( tr( "Save Edit Profiles" ) );
 
       sData.clear();
+      total_edits  = 0;
+      total_speeds = 0;
       US_DataIO::SpeedData  ssDat;
       int ksd    = 0;
 
@@ -5306,6 +5308,8 @@ DbgLv(1) << " celchns    size" << celchns.size() << ncelchn;
       pb_write   ->setText( tr( "Save Edit Profiles" ) );
 
       sData.clear();
+      total_edits  = 0;
+      total_speeds = 0;
       US_DataIO::SpeedData  ssDat;
       int ksd    = 0;
 
@@ -5939,6 +5943,8 @@ DbgLv(1) << " celchns    size" << celchns.size() << ncelchn;
       pb_write   ->setText( tr( "Save Edit Profiles" ) );
 
       sData.clear();
+      total_edits  = 0;
+      total_speeds = 0;
       US_DataIO::SpeedData  ssDat;
       int ksd    = 0;
 
@@ -6532,7 +6538,6 @@ void US_Edit::plot_current( int index )
 // Re-plot
 void US_Edit::replot( void )
 {
-   qDebug() << "MENISCUS TRACE replot(): step =" << step;
   qDebug() << "In replot: step -- " << step;
 
    switch( step )
@@ -6560,19 +6565,15 @@ void US_Edit::mouse( const QPointF& p )
    switch ( step )
    {
       case MENISCUS:
-         qDebug() << "MENISCUS TRACE mouse() MENISCUS: step =" << step
-                  << "expIsEquil =" << expIsEquil << "dataType =" << dataType
-                  << "meniscus =" << meniscus;
          if ( expIsEquil )
          {  // Equilibrium path (absorb AND IP)
 
 	   qDebug() << "Meniscus, expEquil OR men_1click ";
             meniscus_left = p.x();
             int ii        = data.xindex( meniscus_left );
-            draw_vline( meniscus_left );
-            qDebug() << "MENISCUS TRACE equilibrium: draw_vline called";
             meniscus      = data.radius( ii );
             range_left    = meniscus + _RNGLEFT_OFFSET_;
+            draw_vline( meniscus );
             le_meniscus ->setText( QString::number( meniscus,   'f', 8 ) );
             le_dataStart->setText( QString::number( range_left, 'f', 8 ) );
 
@@ -6757,6 +6758,12 @@ DbgLv(1) << "AGap:  plot_range()";
       case RANGE:
 	qDebug() << "range_left, range_right -- "
 		 << range_left <<  range_right;
+
+         // Ignore duplicate pick at meniscus position (same ctrl-click)
+         if ( expIsEquil && range_right == 9.0 &&
+              qAbs( p.x() - meniscus_left ) < 0.020 )
+            break;
+
          if ( range_left == 0.0 )
          {
             if ( v_line != NULL )
@@ -7189,7 +7196,6 @@ void US_Edit::draw_vline( double radius )
 // Set the step flag for the next step
 void US_Edit::next_step( void )
 {
-   qDebug() << "MENISCUS TRACE next_step(): step =" << step;
    QPushButton* pb;
 
    if      ( meniscus == 0.0 )
@@ -7498,7 +7504,6 @@ DbgLv(1) << " 3)gap_fringe" << gap_fringe << "index" << index;
 // Plot all curves
 void US_Edit::plot_all( void )
 {
-   qDebug() << "MENISCUS TRACE plot_all(): step =" << step << "meniscus =" << meniscus;
    if ( isMwl )
    {
       plot_mwl();
@@ -7514,7 +7519,6 @@ DbgLv(1) << " PlAll:  nmcols" << nmcols;
    if ( plot->btnZoom->isChecked() )
       plot->btnZoom->setChecked( false );
 
-   qDebug() << "MENISCUS TRACE plot_all(): detaching all curves";
    data_plot->detachItems( QwtPlotItem::Rtti_PlotCurve );
    v_line = NULL;
 
@@ -7593,16 +7597,7 @@ DbgLv(2) << " PlAll:      i" << i << "pen_plot" << pen_plot;
    }
 
    if ( meniscus > 0.0 && ( step == MENISCUS || step == RANGE ) )
-   {
-      qDebug() << "MENISCUS TRACE plot_all() redraw: meniscus =" << meniscus
-               << "step =" << step << "calling draw_vline";
       draw_vline( meniscus );
-   }
-   else
-   {
-      qDebug() << "MENISCUS TRACE plot_all() redraw: meniscus =" << meniscus
-               << "step =" << step << "draw_vline NOT called";
-   }
 
    data_plot->replot();
    if ( auto* z = plot->getZoomer() ) {
