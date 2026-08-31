@@ -2,6 +2,7 @@
 
 #include <QApplication>
 //#include <QDomDocument>
+#include <QTimer>
 #include <QToolTip>
 #include <QMessageBox>
 #include <QLineF>
@@ -6583,7 +6584,7 @@ void US_Edit::mouse( const QPointF& p )
 
 //            pb_dataRange->setEnabled( true );
 
-            next_step();
+            QTimer::singleShot( 0, this, [this]() { next_step(); } );
             break;
          }
 
@@ -6756,13 +6757,25 @@ DbgLv(1) << "AGap:  plot_range()";
 
 
       case RANGE:
-	qDebug() << "range_left, range_right -- "
-		 << range_left <<  range_right;
+      {
+         qDebug() << "RANGE debug: step" << step
+                  << "range_left" << range_left
+                  << "range_right" << range_right
+                  << "meniscus" << meniscus
+                  << "meniscus_left" << meniscus_left
+                  << "p.x()" << p.x()
+                  << "expIsEquil" << expIsEquil;
 
-         // Ignore duplicate pick at meniscus position (same ctrl-click)
-         if ( expIsEquil && range_right == 9.0 &&
-              qAbs( p.x() - meniscus_left ) < 0.020 )
+         // range_right 9.0 is the unset sentinel (see set_meniscus / next_step)
+         const bool range_right_unset = ( qAbs( range_right - 9.0 ) < 0.001 );
+
+         // Ignore duplicate ctrl-click at meniscus before range_right is picked
+         if ( expIsEquil && range_right_unset &&
+              qAbs( p.x() - meniscus ) < 0.4 )
+         {
+            qDebug() << "RANGE guard: ignoring pick at meniscus, range_right unset";
             break;
+         }
 
          if ( range_left == 0.0 )
          {
@@ -6829,6 +6842,14 @@ DbgLv(1) << "AGap:  plot_range()";
             // Sometime we get two clicks
             if ( qAbs( p.x() - range_left ) < 0.020 ) return;
 
+            // range_right still at sentinel: require pick beyond meniscus
+            if ( range_right_unset && qAbs( p.x() - meniscus ) < 0.4 )
+            {
+               qDebug() << "RANGE else guard: ignoring pick at meniscus,"
+                        << "range_right unset";
+               break;
+            }
+
             range_right = radius_indexed( p.x() );
 
             if ( range_right < range_left )
@@ -6893,7 +6914,12 @@ DbgLv(1) << "AGap:  plot_range()";
 
                if ( sData[ jsd ].meniscus == 0.0  &&
                      meniscus > 0.0 )
+               {
                   total_edits++;
+                  qDebug() << "total_edits++ ->" << total_edits
+                           << "total_speeds" << total_speeds
+                           << "jsd" << jsd;
+               }
 
                sData[ jsd ].meniscus  = meniscus;
                sData[ jsd ].dataLeft  = range_left;
@@ -6996,6 +7022,7 @@ DbgLv(1) << "AGap:  plot_range()";
          }
 
          break;
+      }
 
       case PLATEAU:
 
@@ -7228,6 +7255,8 @@ void US_Edit::next_step( void )
 
    else
    {  // All values up to Plateau have been entered:  Finished
+      qDebug() << "next_step: FINISHED range_left" << range_left
+               << "range_right" << range_right << "meniscus" << meniscus;
       step = FINISHED;
       pb   = NULL;
 //      pb   = pb_dataEnd;
