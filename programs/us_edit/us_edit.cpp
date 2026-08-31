@@ -11781,7 +11781,7 @@ void US_Edit::write_triple_auto( int trx )
          range_left  = sData[ jsd ].dataLeft;
          range_right = sData[ jsd ].dataRight;
          baseline    = range_left;
-         plateau     = range_right;
+         plateau     = range_right - _PLATEAU_OFFSET_;
       }
    }
 
@@ -11949,7 +11949,7 @@ DbgLv(1) << "BL: CC : baseline bl" << baseline << bl;
          range_left  = sData[ jsd ].dataLeft;
          range_right = sData[ jsd ].dataRight;
          baseline    = range_left;
-         plateau     = range_right;
+         plateau     = range_right - _PLATEAU_OFFSET_;
       }
    }
 
@@ -12673,13 +12673,18 @@ void US_Edit::review_edits( void )
    cb_triple->disconnect();
    cb_triple->setCurrentIndex( cb_triple->count() - 1 );
 
-   le_meniscus ->setText( "" );
-   le_dataStart->setText( "" );
-   le_dataEnd  ->setText( "" );
-   pb_meniscus ->setIcon( QIcon() );
-
    step    = FINISHED;
    next_triple();
+
+   if ( expIsEquil )
+      new_rpmval( cb_rpms->currentIndex() );
+   else
+   {
+      le_meniscus ->setText( "" );
+      le_dataStart->setText( "" );
+      le_dataEnd  ->setText( "" );
+      pb_meniscus ->setIcon( QIcon() );
+   }
 }
 
 // Advance to next triple and plot edited curves
